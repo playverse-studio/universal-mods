@@ -1,0 +1,39 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+        description: Common source tag (e.g. 1.0.0)
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build tagged mods
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir dist
+          for mod in universal-nickname universal-team universal-mission; do
+            git clone --depth 1 --branch "$VERSION" "https://github.com/playverse-studio/$mod.git"
+            git -C "$mod" describe --tags --exact-match | grep -Fx "$VERSION"
+            bash "$mod/gradlew" -p "$mod" remapJar
+            cp "$mod/build/libs/$mod-$VERSION.jar" dist/
+          done
+          cd dist
+          sha256sum *.jar > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" dist/* --title "Universal Mods $VERSION"
