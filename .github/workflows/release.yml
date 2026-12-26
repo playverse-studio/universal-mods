@@ -25,6 +25,8 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           mkdir dist
+          git clone https://github.com/playverse-studio/ModernUI-MC.git
+          git -C ModernUI-MC checkout c7b15319d1928554f3156e4aa0ff4a5887f81d43
           for mod in universal-nickname universal-team universal-mission; do
             git clone --depth 1 --branch "$VERSION" "https://github.com/playverse-studio/$mod.git"
             git -C "$mod" describe --tags --exact-match | grep -Fx "$VERSION"
