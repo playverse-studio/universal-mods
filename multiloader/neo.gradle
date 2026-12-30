@@ -1,0 +1,38 @@
+def mod = project.name.split('-')[0]
+def pkg = "io.github.playverse.${mod}.neoforge"
+def generated = layout.buildDirectory.dir('generated/neo')
+def prepare = tasks.register('prepareNeoSources', Sync) {
+    into generated
+    from(rootProject.file('neo')) {
+        if (mod == 'window') include 'ClientHooks.kt', 'WindowHooks.kt'
+        else {
+            include 'Network.java', 'ServerHooks.java', 'ClientHooks.kt'
+            if (mod == 'nickname') include 'ClientReceiveMessageEvents.java'
+            if (mod in ['mission','timer','team']) include 'Listeners.kt'
+            if (mod in ['mission','team']) include 'Gameplay.kt'
+        }
+        filter { line -> line.replace('io.github.playverse.adapter', pkg) }
+    }
+    from(rootProject.file("../../mods/universal-$mod/src")) {
+        include 'main/**/*.kt', 'client/**/*.kt', 'main/**/*.java', 'client/**/*.java'
+        exclude '**/*Fabric.java', '**/PlatformFabric.kt'
+        filter { String line ->
+            if (!line.startsWith('import net.fabricmc.fabric.api.')) return line
+            def symbol = line.tokenize('.').last().replace(';','')
+            if (symbol == "ClientCommandRegistrationCallback") return "import ${pkg}.ClientCommandRegistrationCallback"
+            if (line.contains("ClientCommandManager.")) return "import net.minecraft.commands.Commands.${symbol}"
+            if (symbol == 'Screens') return "import ${pkg}.Screens"
+            if (symbol in ['literal','argument']) return "import net.minecraft.commands.Commands.${symbol}"
+            def owner = ''
+            if (symbol in ['PayloadTypeRegistry','ServerPlayNetworking','ClientPlayNetworking']) owner = 'Network.'
+            if (symbol in ['ServerLifecycleEvents','ServerTickEvents','ServerPlayConnectionEvents','CommandRegistrationCallback']) owner = 'ServerHooks.'
+            return "import ${pkg}.${owner}${symbol}" + (line.endsWith(';') ? ';' : '')
+        }
+    }
+}
+sourceSets.main {
+    java.setSrcDirs([generated, new File(rootProject.projectDir, "../../mods/universal-$mod/src/neoforge/java")])
+    kotlin.setSrcDirs(java.srcDirs)
+}
+tasks.named('compileKotlin') { dependsOn prepare }
+tasks.named('compileJava') { dependsOn prepare }
